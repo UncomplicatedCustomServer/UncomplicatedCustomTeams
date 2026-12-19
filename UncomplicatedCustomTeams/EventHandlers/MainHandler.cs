@@ -2,7 +2,6 @@
 using LabApi.Events.Arguments.ServerEvents;
 using LabApi.Features.Wrappers;
 using MEC;
-using PlayerRoles;
 using System.Collections.Generic;
 using System.Linq;
 using UncomplicatedCustomTeams.API;
@@ -16,154 +15,177 @@ using ServerHandler = LabApi.Events.Handlers.ServerEvents;
 using Team = UncomplicatedCustomTeams.API.Features.Definitions.Team;
 using WarheadHandler = LabApi.Events.Handlers.WarheadEvents;
 
-namespace UncomplicatedCustomTeams
+namespace UncomplicatedCustomTeams;
+
+internal class MainHandler
 {
-    internal class MainHandler
+    public List<CoroutineHandle> ActiveSpawnDelays { get; } = [];
+
+    private readonly AfterDecontamination afterDecontamination = new();
+    private readonly AfterWarhead afterWarhead = new();
+    private readonly DefaultSpawnWaves DefaultSpawnWaves = new();
+    private readonly RoundStarted RoundStarted = new();
+    private readonly ScpDeath ScpDeath = new();
+    private readonly UsedItem UsedItem = new();
+    private readonly TeamDependent TeamDependent = new();
+    private readonly AfterGeneratorActivated AfterGeneratorActivated = new();
+    private readonly RoundEnded RoundEnded = new();
+
+    public void SubscribeToSpawnWaves()
     {
-        public List<CoroutineHandle> ActiveSpawnDelays { get; } = [];
+        ServerHandler.LczDecontaminationStarting += afterDecontamination.OnDecontaminating;
+        WarheadHandler.Detonated += afterWarhead.OnDetonated;
+        ServerHandler.WaveRespawning += DefaultSpawnWaves.OnRespawningTeam;
+        ServerHandler.RoundStarted += RoundStarted.OnRoundStarted;
+        PlayerHandler.Dying += ScpDeath.OnScpDying;
+        PlayerHandler.UsedItem += UsedItem.OnItemUsed;
+        ServerHandler.GeneratorActivating += AfterGeneratorActivated.OnGeneratorActivating;
+        ServerHandler.RoundEnded += RoundEnded.OnRoundEnded;
 
-        private readonly AfterDecontamination afterDecontamination = new();
-        private readonly AfterWarhead afterWarhead = new();
-        private readonly DefaultSpawnWaves DefaultSpawnWaves = new();
-        private readonly RoundStarted RoundStarted = new();
-        private readonly ScpDeath ScpDeath = new();
-        private readonly UsedItem UsedItem = new();
-        private readonly TeamDependent TeamDependent = new();
-        private readonly AfterGeneratorActivated AfterGeneratorActivated = new();
-        private readonly RoundEnded RoundEnded = new();
+        UCTEvents.TeamSpawned += TeamDependent.OnTeamSpawned;
+        UCTEvents.TeamEliminated += TeamDependent.OnTeamEliminated;
+    }
 
-        public void SubscribeToSpawnWaves()
+    public void UnsubscribeToSpawnWaves()
+    {
+        ServerHandler.LczDecontaminationStarting -= afterDecontamination.OnDecontaminating;
+        WarheadHandler.Detonated -= afterWarhead.OnDetonated;
+        ServerHandler.WaveRespawning -= DefaultSpawnWaves.OnRespawningTeam;
+        ServerHandler.RoundStarted -= RoundStarted.OnRoundStarted;
+        PlayerHandler.Dying -= ScpDeath.OnScpDying;
+        PlayerHandler.UsedItem -= UsedItem.OnItemUsed;
+        ServerHandler.GeneratorActivating -= AfterGeneratorActivated.OnGeneratorActivating;
+        ServerHandler.RoundEnded -= RoundEnded.OnRoundEnded;
+
+        UCTEvents.TeamSpawned -= TeamDependent.OnTeamSpawned;
+        UCTEvents.TeamEliminated -= TeamDependent.OnTeamEliminated;
+    }
+
+    public void OnRestartingRound()
+    {
+        LogManager.Debug("Round restarting. Cleaning up...");
+        foreach (var handle in ActiveSpawnDelays) Timing.KillCoroutines(handle);
+        ActiveSpawnDelays.Clear();
+
+        foreach (var team in Team.List) team.CurrentSpawnCount = 0;
+        SummonedTeam.List.Clear();
+    }
+
+    public void OnEndingRound(RoundEndingEventArgs ev)
+    {
+        var activeCustomTeams = SummonedTeam.List.Where(st => st.Members.Any(m => m.Player.IsAlive)).ToList();
+
+        if (activeCustomTeams.Count == 0) return;
+
+        bool shouldRoundEnd = false;
+        RoundSummary.LeadingTeam winner = RoundSummary.LeadingTeam.Draw;
+
+        foreach (var summonedTeam in activeCustomTeams)
         {
-            ServerHandler.LczDecontaminationStarting += afterDecontamination.OnDecontaminating;
-            WarheadHandler.Detonated += afterWarhead.OnDetonated;
-            ServerHandler.WaveRespawning += DefaultSpawnWaves.OnRespawningTeam;
-            ServerHandler.RoundStarted += RoundStarted.OnRoundStarted;
-            PlayerHandler.Dying += ScpDeath.OnScpDying;
-            PlayerHandler.UsedItem += UsedItem.OnItemUsed;
-            ServerHandler.GeneratorActivating += AfterGeneratorActivated.OnGeneratorActivating;
-            ServerHandler.RoundEnded += RoundEnded.OnRoundEnded;
+            var rules = summonedTeam.Definition.WinCondition;
 
-            UCTEvents.TeamSpawned += TeamDependent.OnTeamSpawned;
-            UCTEvents.TeamEliminated += TeamDependent.OnTeamEliminated;
-        }
-
-        public void UnsubscribeToSpawnWaves()
-        {
-            ServerHandler.LczDecontaminationStarting -= afterDecontamination.OnDecontaminating;
-            WarheadHandler.Detonated -= afterWarhead.OnDetonated;
-            ServerHandler.WaveRespawning -= DefaultSpawnWaves.OnRespawningTeam;
-            ServerHandler.RoundStarted -= RoundStarted.OnRoundStarted;
-            PlayerHandler.Dying -= ScpDeath.OnScpDying;
-            PlayerHandler.UsedItem -= UsedItem.OnItemUsed;
-            ServerHandler.GeneratorActivating -= AfterGeneratorActivated.OnGeneratorActivating;
-            ServerHandler.RoundEnded -= RoundEnded.OnRoundEnded;
-
-            UCTEvents.TeamSpawned -= TeamDependent.OnTeamSpawned;
-            UCTEvents.TeamEliminated -= TeamDependent.OnTeamEliminated;
-        }
-
-        public void OnRestartingRound()
-        {
-            LogManager.Debug("Round restarting. Cleaning up...");
-            foreach (var handle in ActiveSpawnDelays) Timing.KillCoroutines(handle);
-            ActiveSpawnDelays.Clear();
-
-            foreach (var team in Team.List) team.CurrentSpawnCount = 0;
-            SummonedTeam.List.Clear();
-        }
-
-        public void OnEndingRound(RoundEndingEventArgs ev)
-        {
-            var activeCustomTeams = SummonedTeam.List.Where(st => st.Members.Any(m => m.Player.IsAlive)).ToList();
-
-            if (activeCustomTeams.Count == 0) return;
-
-            bool shouldRoundEnd = false;
-            RoundSummary.LeadingTeam winner = RoundSummary.LeadingTeam.Draw;
-
-            foreach (var summonedTeam in activeCustomTeams)
+            if (rules.PreventRoundEndIfAlive)
             {
-                var rules = summonedTeam.Definition.WinCondition;
-
-                if (rules.PreventRoundEndIfAlive)
-                {
-                    ev.IsAllowed = false;
-                }
-
-                var member = summonedTeam.Members.FirstOrDefault(m => m.Player.IsAlive)?.Player;
-
-                if (member == null)
-                    continue;
-
-                var enemies = Player.List.Where(p => p.IsAlive && !member.IsCustomTeamAlly(p));
-
-                if (!enemies.Any())
-                {
-                    shouldRoundEnd = true;
-                    winner = rules.WinningTeam;
-                    break;
-                }
+                ev.IsAllowed = false;
             }
 
-            if (shouldRoundEnd)
+            var member = summonedTeam.Members.FirstOrDefault(m => m.Player.IsAlive)?.Player;
+
+            if (member == null)
+                continue;
+
+            var enemies = Player.List.Where(p => p.IsAlive && !member.IsCustomTeamAlly(p));
+
+            if (!enemies.Any())
             {
-                ev.IsAllowed = true;
-                ev.LeadingTeam = winner;
+                shouldRoundEnd = true;
+                winner = rules.WinningTeam;
+                break;
             }
         }
 
-        public void OnChangedRole(PlayerChangedRoleEventArgs ev)
+        if (shouldRoundEnd)
         {
-            if (ev.Player == null) return;
+            ev.IsAllowed = true;
+            ev.LeadingTeam = winner;
+        }
+    }
+    
+    public void OnChangedRole(PlayerChangedRoleEventArgs ev)
+    {
+        if (ev.Player == null) return;
 
-            var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
-            if (team == null) return;
+        var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
+        if (team == null) return;
 
-            var member = team.Members.First(m => m.Player == ev.Player);
+        Timing.CallDelayed(0.1f, () =>
+        {
+            if (team.IsEliminated) return;
 
-            if (!member.CustomRole.DropInventoryOnDeath)
+            if (team.Members.All(m => !m.Player.IsAlive))
             {
-                LogManager.Debug($"Clearing inventory for {ev.Player.Nickname} ({member.CustomRole.Name})");
-                ev.Player.ClearInventory(true, true);
+                team.IsEliminated = true;
+                UCTEvents.InvokeTeamEliminated(new TeamEliminatedEventArgs(team));
             }
+        });
+    }
 
-            Timing.CallDelayed(0.1f, () =>
-            {
-                if (team.IsEliminated) return;
+    public void OnChangingRole(PlayerChangingRoleEventArgs ev)
+    {
+        if (ev.Player == null) return;
 
-                if (team.Members.All(m => !m.Player.IsAlive))
-                {
-                    team.IsEliminated = true;
-                    UCTEvents.InvokeTeamEliminated(new TeamEliminatedEventArgs(team));
-                }
-            });
+        var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
+        if (team == null) return;
+
+        var member = team.Members.First(m => m.Player == ev.Player);
+
+        if (!member.CustomRole.DropInventoryOnDeath)
+        {
+            LogManager.Debug($"Clearing inventory for {ev.Player.Nickname} ({member.CustomRole.Name})");
+            ev.Player.ClearInventory(true, true);
+        }
+    }
+
+    public void OnPlayerDying(PlayerDyingEventArgs ev)
+    {
+        if (ev.Player == null) return;
+
+        var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
+        if (team == null) return;
+
+        var member = team.Members.First(m => m.Player == ev.Player);
+
+        if (!member.CustomRole.DropInventoryOnDeath)
+        {
+            LogManager.Debug($"Clearing inventory for {ev.Player.Nickname} ({member.CustomRole.Name})");
+            ev.Player.ClearInventory(true, true);
+        }
+    }
+
+    public void OnLeft(PlayerLeftEventArgs ev)
+    {
+        if (ev.Player == null) return;
+
+        var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
+        if (team == null) return;
+
+        var member = team.Members.First(m => m.Player == ev.Player);
+
+        if (!member.CustomRole.DropInventoryOnDeath)
+        {
+            LogManager.Debug($"Clearing inventory for {ev.Player.Nickname} ({member.CustomRole.Name})");
+            ev.Player.ClearInventory(true, true);
         }
 
-        public void OnLeft(PlayerLeftEventArgs ev)
+        Timing.CallDelayed(0.1f, () =>
         {
-            if (ev.Player == null) return;
+            if (team.IsEliminated) return;
 
-            var team = SummonedTeam.List.FirstOrDefault(t => t.Members.Any(m => m.Player == ev.Player));
-            if (team == null) return;
-
-            var member = team.Members.First(m => m.Player == ev.Player);
-
-            if (!member.CustomRole.DropInventoryOnDeath)
+            if (team.Members.All(m => !m.Player.IsAlive))
             {
-                LogManager.Debug($"Clearing inventory for {ev.Player.Nickname} ({member.CustomRole.Name})");
-                ev.Player.ClearInventory(true, true);
+                team.IsEliminated = true;
+                UCTEvents.InvokeTeamEliminated(new TeamEliminatedEventArgs(team));
             }
-
-            Timing.CallDelayed(0.1f, () =>
-            {
-                if (team.IsEliminated) return;
-
-                if (team.Members.All(m => !m.Player.IsAlive))
-                {
-                    team.IsEliminated = true;
-                    UCTEvents.InvokeTeamEliminated(new TeamEliminatedEventArgs(team));
-                }
-            });
-        }
+        });
     }
 }
