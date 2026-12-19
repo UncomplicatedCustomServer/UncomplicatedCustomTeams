@@ -1,17 +1,18 @@
-﻿namespace UncomplicatedCustomTeams.API.Enums
+﻿namespace UncomplicatedCustomTeams.API.Enums;
+
+public enum WaveType
 {
-    public enum WaveType
-    {
-        None,
-        NtfWave,
-        ChaosWave,
-        AfterWarhead,
-        AfterDecontamination,
-        UsedItem,
-        RoundStarted,
-        ScpDeath,
-        TeamDependent,
-        AfterGeneratorActivated,
-        RoundEnded
-    }
+    None,
+    NtfWave,
+    ChaosWave,
+    NtfMiniWave,
+    ChaosMiniWave,
+    AfterWarhead,
+    AfterDecontamination,
+    UsedItem,
+    RoundStarted,
+    ScpDeath,
+    TeamDependent,
+    AfterGeneratorActivated,
+    RoundEnded
 }
