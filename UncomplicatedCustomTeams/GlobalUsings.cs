@@ -1,0 +1,1 @@
+﻿global using ItemType = InventorySystem.Items.ItemType;
