@@ -9,33 +9,32 @@ using UncomplicatedCustomTeams.API.Features.Services;
 using UncomplicatedCustomTeams.Utilities;
 using Team = UncomplicatedCustomTeams.API.Features.Definitions.Team;
 
-namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves
+namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves;
+
+internal class AfterGeneratorActivated
 {
-    internal class AfterGeneratorActivated
+    public void OnGeneratorActivating(GeneratorActivatingEventArgs _)
     {
-        public void OnGeneratorActivating(GeneratorActivatingEventArgs _)
+        int engagedCount = Generator.List.Count(g => g.Engaged);
+        LogManager.Debug($"Generator engaged. Total: {engagedCount}. Checking spawns...");
+
+        List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.AfterGeneratorActivated);
+
+        if (!teamsToSpawn.Any()) return;
+
+        foreach (Team team in teamsToSpawn)
         {
-            int engagedCount = Generator.List.Count(g => g.Engaged);
-            LogManager.Debug($"Generator engaged. Total: {engagedCount}. Checking spawns...");
+            if (engagedCount < team.SpawnConditions.GetRequiredGenerators()) continue;
 
-            List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.AfterGeneratorActivated);
-
-            if (!teamsToSpawn.Any()) return;
-
-            foreach (Team team in teamsToSpawn)
+            CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
             {
-                if (engagedCount < team.SpawnConditions.GetRequiredGenerators()) continue;
-
-                CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
+                var spawnedTeam = TeamSpawner.SpawnSpecificTeam(team);
+                if (spawnedTeam != null)
                 {
-                    var spawnedTeam = TeamSpawner.SpawnSpecificTeam(team);
-                    if (spawnedTeam != null)
-                    {
-                        LogManager.Debug($"Team with 'AfterGeneratorActivated' Spawn Wave spawned successfully: {team.Name}");
-                    }
-                });
-                Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
-            }
+                    LogManager.Debug($"Team with 'AfterGeneratorActivated' Spawn Wave spawned successfully: {team.Name}");
+                }
+            });
+            Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
         }
     }
 }

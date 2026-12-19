@@ -1,48 +1,47 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace UncomplicatedCustomTeams.Manager
+namespace UncomplicatedCustomTeams.Manager;
+
+#nullable enable
+
+[method: JsonConstructor]
+#nullable enable
+
+internal class VersionInfo(string name, string source, string? sourceLink, string? customName, bool preRelease, bool forceDebug, string message, bool recall, string? recallTarget, string? recallReason, bool? recallImportant, string hash)
 {
-#nullable enable
+    [JsonPropertyName("name")]
+    public string Name { get; } = name;
 
-    [method: JsonConstructor]
-#nullable enable
+    [JsonPropertyName("source")]
+    public string Source { get; } = source;
 
-    internal class VersionInfo(string name, string source, string? sourceLink, string? customName, bool preRelease, bool forceDebug, string message, bool recall, string? recallTarget, string? recallReason, bool? recallImportant, string hash)
-    {
-        [JsonPropertyName("name")]
-        public string Name { get; } = name;
+    [JsonPropertyName("source_link")]
+    public string? SourceLink { get; } = sourceLink;
 
-        [JsonPropertyName("source")]
-        public string Source { get; } = source;
+    [JsonPropertyName("custom_name")]
+    public string? CustomName { get; } = customName;
 
-        [JsonPropertyName("source_link")]
-        public string? SourceLink { get; } = sourceLink;
+    [JsonPropertyName("pre_release")]
+    public bool PreRelease { get; } = preRelease;
 
-        [JsonPropertyName("custom_name")]
-        public string? CustomName { get; } = customName;
+    [JsonPropertyName("force_debug")]
+    public bool ForceDebug { get; } = forceDebug;
 
-        [JsonPropertyName("pre_release")]
-        public bool PreRelease { get; } = preRelease;
+    [JsonPropertyName("message")]
+    public string Message { get; } = message;
 
-        [JsonPropertyName("force_debug")]
-        public bool ForceDebug { get; } = forceDebug;
+    [JsonPropertyName("recall")]
+    public bool Recall { get; } = recall;
 
-        [JsonPropertyName("message")]
-        public string Message { get; } = message;
+    [JsonPropertyName("recall_target")]
+    public string? RecallTarget { get; } = recallTarget;
 
-        [JsonPropertyName("recall")]
-        public bool Recall { get; } = recall;
+    [JsonPropertyName("recall_reason")]
+    public string? RecallReason { get; } = recallReason;
 
-        [JsonPropertyName("recall_target")]
-        public string? RecallTarget { get; } = recallTarget;
+    [JsonPropertyName("recall_important")]
+    public bool? RecallImportant { get; } = recallImportant;
 
-        [JsonPropertyName("recall_reason")]
-        public string? RecallReason { get; } = recallReason;
-
-        [JsonPropertyName("recall_important")]
-        public bool? RecallImportant { get; } = recallImportant;
-
-        [JsonPropertyName("hash")]
-        public string Hash { get; } = hash;
-    }
+    [JsonPropertyName("hash")]
+    public string Hash { get; } = hash;
 }

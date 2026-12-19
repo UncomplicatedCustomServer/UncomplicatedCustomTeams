@@ -11,46 +11,45 @@ using UncomplicatedCustomTeams.API.Features.Services;
 using UncomplicatedCustomTeams.Utilities;
 using Team = UncomplicatedCustomTeams.API.Features.Definitions.Team;
 
-namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves
+namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves;
+
+internal class RoundStarted
 {
-    internal class RoundStarted
+    public void OnRoundStarted()
     {
-        public void OnRoundStarted()
+        LogManager.Debug("Checking RoundStarted spawns...");
+
+        var candidates = Team.List.Where(t => t.SpawnConditions.SpawnWave == WaveType.RoundStarted).ToList();
+
+        List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.RoundStarted);
+
+        if (!candidates.Any()) return;
+
+        foreach (var team in candidates)
         {
-            LogManager.Debug("Checking RoundStarted spawns...");
-
-            var candidates = Team.List.Where(t => t.SpawnConditions.SpawnWave == WaveType.RoundStarted).ToList();
-
-            List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.RoundStarted);
-
-            if (!candidates.Any()) return;
-
-            foreach (var team in candidates)
+            CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
             {
-                CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
-                {
-                    var affectedRoles = team.SpawnConditions.GetRolesAffectedOnRoundStart();
-                    if (affectedRoles == null || !affectedRoles.Any()) return;
+                var affectedRoles = team.SpawnConditions.GetRolesAffectedOnRoundStart();
+                if (affectedRoles == null || !affectedRoles.Any()) return;
 
-                    var candidatePlayers = Player.List
-                        .Where(p => p.IsAlive && affectedRoles.Contains(p.Role))
-                        .ToList();
+                var candidatePlayers = Player.List
+                    .Where(p => p.IsAlive && affectedRoles.Contains(p.Role))
+                    .ToList();
 
-                    if (!candidatePlayers.Any()) return;
+                if (!candidatePlayers.Any()) return;
 
-                    var playersToSpawn = TeamSpawner.AssignRoles(team, candidatePlayers);
+                var playersToSpawn = TeamSpawner.AssignRoles(team, candidatePlayers);
 
-                    var ev = new TeamSpawningEventArgs(team, playersToSpawn);
-                    UCTEvents.InvokeTeamSpawning(ev);
+                var ev = new TeamSpawningEventArgs(team, playersToSpawn);
+                UCTEvents.InvokeTeamSpawning(ev);
 
-                    if (!ev.IsAllowed || ev.PlayersToSpawn.Count == 0) return;
+                if (!ev.IsAllowed || ev.PlayersToSpawn.Count == 0) return;
 
-                    var spawnedTeam = SummonedTeam.Create(team, ev.PlayersToSpawn);
+                var spawnedTeam = SummonedTeam.Create(team, ev.PlayersToSpawn);
 
-                    LogManager.Debug($"Team with 'RoundStarted' Spawn Wave spawned successfully: {team.Name} ({spawnedTeam.Members.Count} players)");
-                });
-                Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
-            }
+                LogManager.Debug($"Team with 'RoundStarted' Spawn Wave spawned successfully: {team.Name} ({spawnedTeam.Members.Count} players)");
+            });
+            Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
         }
     }
 }

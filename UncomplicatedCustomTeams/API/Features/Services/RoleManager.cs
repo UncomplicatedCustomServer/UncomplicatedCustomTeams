@@ -6,75 +6,74 @@ using UncomplicatedCustomRoles.API.Features.Behaviour;
 using UncomplicatedCustomTeams.API.Features.Definitions;
 using UncomplicatedCustomTeams.Utilities;
 
-namespace UncomplicatedCustomTeams.API.Features.Services
+namespace UncomplicatedCustomTeams.API.Features.Services;
+
+/// <summary>
+/// Handles the bridge between UCT (Internal) and UCR (Public) registries.
+/// Ensures load-order independence and reload safety.
+/// </summary>
+public static class RoleManager
 {
+    private static readonly HashSet<int> UCTRegisteredRoles = [];
+
     /// <summary>
-    /// Handles the bridge between UCT (Internal) and UCR (Public) registries.
-    /// Ensures load-order independence and reload safety.
+    /// Ensures that the role is properly registered in UCR.
     /// </summary>
-    public static class RoleManager
+    public static void EnsureIsRegistered(UncomplicatedCustomRole role)
     {
-        private static readonly HashSet<int> UCTRegisteredRoles = [];
+        if (role == null) return;
 
-        /// <summary>
-        /// Ensures that the role is properly registered in UCR.
-        /// </summary>
-        public static void EnsureIsRegistered(UncomplicatedCustomRole role)
+        if (CustomRole.TryGet(role.Id, out _))
         {
-            if (role == null) return;
-
-            if (CustomRole.TryGet(role.Id, out _))
+            if (UCTRegisteredRoles.Contains(role.Id))
             {
-                if (UCTRegisteredRoles.Contains(role.Id))
-                {
-                    return;
-                }
-                else
-                {
-                    LogManager.Info($"Found an external UCR role with ID {role.Id}. Skipping internal registration, importing...");
-                    return;
-                }
-            }
-
-            role.SpawnSettings = GetDefaultSpawnBehaviour();
-
-            if (CustomRole.Register(role) == LoadStatusType.Success)
-            {
-                UCTRegisteredRoles.Add(role.Id);
-                LogManager.Debug($"Registered Custom Role '{role.Name}' (ID: {role.Id}).");
+                return;
             }
             else
             {
-                LogManager.Warn($"Failed to register Custom Role '{role.Name}' (ID: {role.Id}).");
+                LogManager.Info($"Found an external UCR role with ID {role.Id}. Skipping internal registration, importing...");
+                return;
             }
         }
 
-        /// <summary>
-        /// Registers all roles from a specific team to UCR immediately.
-        /// </summary>
-        public static void RegisterTeamRoles(Team team)
-        {
-            foreach (var role in team.Roles)
-            {
-                EnsureIsRegistered(role);
-            }
-        }
+        role.SpawnSettings = GetDefaultSpawnBehaviour();
 
-        private static SpawnBehaviour GetDefaultSpawnBehaviour()
+        if (CustomRole.Register(role) == LoadStatusType.Success)
         {
-            return new SpawnBehaviour
-            {
-                Spawn = SpawnType.KeepCurrentPositionSpawn,
-                SpawnRooms = ["Unknown"],
-                SpawnRoles = [PlayerRoles.RoleTypeId.None],
-                CanReplaceRoles = [PlayerRoles.RoleTypeId.None],
-                MaxPlayers = 10,
-                MinPlayers = 1,
-                SpawnChance = 0f,
-                SpawnZones = [],
-                SpawnPoints = [],
-                RequiredPermission = string.Empty
-            };
+            UCTRegisteredRoles.Add(role.Id);
+            LogManager.Debug($"Registered Custom Role '{role.Name}' (ID: {role.Id}).");
         }
+        else
+        {
+            LogManager.Warn($"Failed to register Custom Role '{role.Name}' (ID: {role.Id}).");
+        }
+    }
+
+    /// <summary>
+    /// Registers all roles from a specific team to UCR immediately.
+    /// </summary>
+    public static void RegisterTeamRoles(Team team)
+    {
+        foreach (var role in team.Roles)
+        {
+            EnsureIsRegistered(role);
+        }
+    }
+
+    private static SpawnBehaviour GetDefaultSpawnBehaviour()
+    {
+        return new SpawnBehaviour
+        {
+            Spawn = SpawnType.KeepCurrentPositionSpawn,
+            SpawnRooms = ["Unknown"],
+            SpawnRoles = [PlayerRoles.RoleTypeId.None],
+            CanReplaceRoles = [PlayerRoles.RoleTypeId.None],
+            MaxPlayers = 10,
+            MinPlayers = 1,
+            SpawnChance = 0f,
+            SpawnZones = [],
+            SpawnPoints = [],
+            RequiredPermission = string.Empty
+        };
     }
 }

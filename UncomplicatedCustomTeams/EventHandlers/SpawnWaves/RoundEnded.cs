@@ -7,30 +7,29 @@ using UncomplicatedCustomTeams.API.Features.Definitions;
 using UncomplicatedCustomTeams.API.Features.Services;
 using UncomplicatedCustomTeams.Utilities;
 
-namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves
+namespace UncomplicatedCustomTeams.EventHandlers.SpawnWaves;
+
+internal class RoundEnded
 {
-    internal class RoundEnded
+    public void OnRoundEnded(RoundEndedEventArgs _)
     {
-        public void OnRoundEnded(RoundEndedEventArgs _)
+        LogManager.Debug("Round ended, checking for spawns...");
+
+        List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.RoundEnded);
+
+        if (!teamsToSpawn.Any()) return;
+
+        foreach (Team team in teamsToSpawn)
         {
-            LogManager.Debug("Round ended, checking for spawns...");
-
-            List<Team> teamsToSpawn = TeamSpawner.EvaluateSpawn(WaveType.RoundEnded);
-
-            if (!teamsToSpawn.Any()) return;
-
-            foreach (Team team in teamsToSpawn)
+            CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
             {
-                CoroutineHandle handle = Timing.CallDelayed(team.SpawnConditions.SpawnDelay, () =>
+                var spawnedTeam = TeamSpawner.SpawnSpecificTeam(team);
+                if (spawnedTeam != null)
                 {
-                    var spawnedTeam = TeamSpawner.SpawnSpecificTeam(team);
-                    if (spawnedTeam != null)
-                    {
-                        LogManager.Debug($"Team with 'RoundEnded' Spawn Wave spawned successfully: {team.Name}");
-                    }
-                });
-                Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
-            }
+                    LogManager.Debug($"Team with 'RoundEnded' Spawn Wave spawned successfully: {team.Name}");
+                }
+            });
+            Plugin.Singleton.Handler.ActiveSpawnDelays.Add(handle);
         }
     }
 }

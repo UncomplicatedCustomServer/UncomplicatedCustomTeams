@@ -1,12 +1,11 @@
-﻿namespace UncomplicatedCustomTeams.API.Enums
+﻿namespace UncomplicatedCustomTeams.API.Enums;
+
+public enum RolePriority
 {
-    public enum RolePriority
-    {
-        None,
-        First,
-        Second,
-        Third,
-        Fourth,
-        Fifth
-    }
+    None,
+    First,
+    Second,
+    Third,
+    Fourth,
+    Fifth
 }
